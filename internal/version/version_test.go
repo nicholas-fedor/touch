@@ -17,7 +17,7 @@ func TestGetVersionInfo(t *testing.T) {
 		{
 			name: "GoReleaser build",
 			setVars: func() {
-				Version = "0.0.1"
+				Version = "v0.0.1"
 				Commit = "abc123"
 				Date = "2025-05-07T00:00:00Z"
 			},
