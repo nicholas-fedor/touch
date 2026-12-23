@@ -33,6 +33,7 @@ type Info struct {
 
 // GetVersionInfo returns version information, using debug.ReadBuildInfo for source builds
 // or GoReleaser variables for release builds.
+// A release version is the Git tag, which already starts with "v".
 func GetVersionInfo() Info {
 	version := Version
 	commit := Commit
@@ -63,11 +64,6 @@ func GetVersionInfo() Info {
 					}
 				}
 			}
-		}
-	} else {
-		// GoReleaser provides a valid version without 'v' prefix, so add it
-		if version != "v" {
-			version = "v" + version
 		}
 	}
 
