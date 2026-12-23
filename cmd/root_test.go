@@ -20,25 +20,22 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 package cmd
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
+	"io"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
-	"github.com/nicholas-fedor/touch/internal/cli"
 	"github.com/nicholas-fedor/touch/internal/core"
 	"github.com/nicholas-fedor/touch/internal/filesystem"
 	"github.com/nicholas-fedor/touch/internal/filesystem/mocks"
 	"github.com/nicholas-fedor/touch/internal/version"
 )
-
-const usageStr = "Usage:\n  touch [flags] file...\n\nFlags:\n  -a, --access             change only the access time\n  -d, --date string        parse ARG and use it instead of current time\n      --f                  (ignored for compatibility)\n      --help               help for touch\n  -m, --modification       change only the modification time\n  -c, --no-create          do not create any files\n  -h, --no-dereference     affect each symbolic link instead of any referenced file (unsupported on Windows)\n  -r, --reference string   use this file's times instead of current time\n  -t, --stamp string       use [[CC]YY]MMDDhhmm[.ss] instead of current time\n      --time string        change the specified time: access, atime, use (like -a); modify, mtime (like -m)\n  -v, --version            output version information and exit\n"
 
 func TestRootCmd(t *testing.T) {
 	if rootCmd.Use != "touch [flags] file..." {
@@ -66,52 +63,61 @@ func TestSetVersionInfo(t *testing.T) {
 	}
 }
 
+// TestExecute covers the exit code and stderr output of each way the root command can finish.
 func TestExecute(t *testing.T) {
 	tests := []struct {
 		name        string
 		args        []string
 		mockFSSetup func(*mocks.MockFS)
-		mockRunE    func(*cobra.Command, []string) error
 		wantExit    int
 		wantStderr  string
+		wantUsage   bool
 	}{
 		{
-			name:        "success no args show usage exit 1",
+			name:        "missing operands show usage",
 			args:        []string{},
 			mockFSSetup: nil,
-			mockRunE:    func(_ *cobra.Command, _ []string) error { return errors.New("missing operands") },
 			wantExit:    1,
-			wantStderr:  "Error: missing operands\n" + usageStr,
+			wantStderr:  "Error: missing operands\n",
+			wantUsage:   true,
 		},
 		{
-			name: "success with file",
+			name:        "invalid time argument shows usage",
+			args:        []string{"--time", "invalid"},
+			mockFSSetup: nil,
+			wantExit:    1,
+			wantStderr:  "Error: invalid time argument\n",
+			wantUsage:   true,
+		},
+		{
+			name:        "unknown flag shows only the error",
+			args:        []string{"--unknown"},
+			mockFSSetup: nil,
+			wantExit:    1,
+			wantStderr:  "Error: unknown flag: --unknown\n",
+			wantUsage:   false,
+		},
+		{
+			name: "existing file succeeds",
 			args: []string{"testfile.txt"},
 			mockFSSetup: func(m *mocks.MockFS) {
 				m.On("Stat", "testfile.txt").Return(&mockFileInfo{mod: time.Now()}, nil)
 				m.On("Chtimes", "testfile.txt", mock.AnythingOfType("time.Time"), mock.AnythingOfType("time.Time")).
 					Return(nil)
 			},
-			mockRunE:   cli.RunTouch,
 			wantExit:   0,
 			wantStderr: "",
+			wantUsage:  false,
 		},
 		{
-			name:        "error invalid flag exit 1",
-			args:        []string{"--time", "invalid"},
-			mockFSSetup: nil,
-			mockRunE:    func(_ *cobra.Command, _ []string) error { return errors.New("invalid time argument") },
-			wantExit:    1,
-			wantStderr:  "Error: invalid time argument\n" + usageStr,
-		},
-		{
-			name: "error apply files exit 1",
+			name: "failed file shows only its own error",
 			args: []string{"errorfile.txt"},
 			mockFSSetup: func(m *mocks.MockFS) {
 				m.On("Stat", "errorfile.txt").Return(nil, os.ErrPermission)
 			},
-			mockRunE:   cli.RunTouch,
 			wantExit:   1,
 			wantStderr: "touch: \"errorfile.txt\": stat file errorfile.txt: permission denied\n",
+			wantUsage:  false,
 		},
 	}
 	for _, tt := range tests {
@@ -121,95 +127,56 @@ func TestExecute(t *testing.T) {
 				tt.mockFSSetup(mockFS)
 			}
 
-			filesystem.Default = mockFS // Override default FS with mock.
+			exitCode, stderr := runExecute(t, mockFS, tt.args)
 
-			// Create a new command instance for each test to avoid flag conflicts.
-			cmd := &cobra.Command{
-				Use:     "touch [flags] file...",
-				Version: "1.0.0",
-				RunE:    tt.mockRunE,
-			}
-			cmd.Flags().Bool("help", false, "help for touch")
-			cmd.Flags().BoolP("access", "a", false, "change only the access time")
-			cmd.Flags().BoolP("modification", "m", false, "change only the modification time")
-			cmd.Flags().
-				String("time", "", "change the specified time: access, atime, use (like -a); modify, mtime (like -m)")
-			cmd.Flags().BoolP("no-create", "c", false, "do not create any files")
-			cmd.Flags().
-				BoolP("no-dereference", "h", false, "affect each symbolic link instead of any referenced file (unsupported on Windows)")
-			cmd.Flags().Bool("f", false, "(ignored for compatibility)")
-			cmd.Flags().
-				StringP("reference", "r", "", "use this file's times instead of current time")
-			cmd.Flags().
-				StringP("stamp", "t", "", "use [[CC]YY]MMDDhhmm[.ss] instead of current time")
-			cmd.Flags().StringP("date", "d", "", "parse ARG and use it instead of current time")
-			cmd.Flags().BoolP("version", "v", false, "output version information and exit")
-
-			cmd.SilenceErrors = true
-			cmd.SilenceUsage = true
-
-			// Set up arguments and flags.
-			oldArgs := os.Args
-
-			defer func() { os.Args = oldArgs }()
-
-			os.Args = append([]string{"touch"}, tt.args...)
-			cmd.SetArgs(tt.args)
-
-			// Capture stderr.
-			oldStderr := os.Stderr
-
-			defer func() { os.Stderr = oldStderr }()
-
-			r, w, _ := os.Pipe()
-			os.Stderr = w
-
-			// Capture exit code.
-			exitCode := 0
-			origExit := ExitFunc
-			ExitFunc = func(code int) {
-				exitCode = code
+			// The flag library owns the usage layout, so the expected text comes from the command itself.
+			wantStderr := tt.wantStderr
+			if tt.wantUsage {
+				wantStderr += rootCmd.UsageString()
 			}
 
-			defer func() { ExitFunc = origExit }()
-
-			// Run Execute with the mocked command.
-			if err := cmd.Execute(); err != nil {
-				switch err.Error() {
-				case "missing operands", "invalid time argument":
-					fmt.Fprintln(os.Stderr, "Error:", err)
-
-					if usageErr := cmd.Usage(); usageErr != nil {
-						fmt.Fprintln(os.Stderr, "Error displaying usage:", usageErr)
-					}
-				case "errors occurred while processing files":
-					// Do nothing, specific errors already printed
-				default:
-					if strings.HasPrefix(err.Error(), "touch: ") {
-						fmt.Fprintln(os.Stderr, err)
-					} else {
-						fmt.Fprintln(os.Stderr, "Error:", err)
-					}
-				}
-
-				ExitFunc(1)
-			}
-
-			w.Close()
-
-			var buf bytes.Buffer
-			buf.ReadFrom(r)
-			stderrOutput := strings.ReplaceAll(buf.String(), "\r\n", "\n")
-
-			if exitCode != tt.wantExit {
-				t.Errorf("Execute() exit code = %v, want %v", exitCode, tt.wantExit)
-			}
-
-			if stderrOutput != tt.wantStderr {
-				t.Errorf("Execute() stderr = %v, want %v", stderrOutput, tt.wantStderr)
-			}
+			assert.Equal(t, tt.wantExit, exitCode)
+			assert.Equal(t, wantStderr, stderr)
 		})
 	}
+}
+
+// runExecute runs Execute with the given arguments and file system.
+// It returns the exit code and everything written to stderr.
+// The root command and the package globals are restored when the test ends.
+func runExecute(t *testing.T, fs filesystem.FS, args []string) (int, string) {
+	t.Helper()
+
+	reader, writer, err := os.Pipe()
+	require.NoError(t, err)
+
+	origFS, origExit, origStderr := filesystem.Default, ExitFunc, os.Stderr
+
+	t.Cleanup(func() {
+		filesystem.Default, ExitFunc, os.Stderr = origFS, origExit, origStderr
+
+		rootCmd.SetArgs(nil)
+		// Parsed flag values stay on the command and would leak into the next test.
+		rootCmd.Flags().VisitAll(func(flag *pflag.Flag) {
+			require.NoError(t, flag.Value.Set(flag.DefValue))
+			flag.Changed = false
+		})
+	})
+
+	exitCode := 0
+	filesystem.Default = fs
+	ExitFunc = func(code int) { exitCode = code }
+	os.Stderr = writer
+
+	rootCmd.SetArgs(args)
+	Execute()
+
+	require.NoError(t, writer.Close())
+
+	stderr, err := io.ReadAll(reader)
+	require.NoError(t, err)
+
+	return exitCode, string(stderr)
 }
 
 func TestVersionFromBuildInfo(t *testing.T) {

@@ -20,12 +20,14 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
 	"github.com/spf13/cobra"
 
 	"github.com/nicholas-fedor/touch/internal/cli"
+	touchErrors "github.com/nicholas-fedor/touch/internal/errors"
 )
 
 // ExitFunc is a variable for the exit function, allowing mocking in tests.
@@ -54,21 +56,27 @@ For more details, see the GNU touch manual or use --help.`,
 	SilenceUsage:  true,         // Prevent Cobra from printing usage on error automatically.
 }
 
-// Execute adds all child commands to the root command and sets flags appropriately.
-// This is called by main.main(). It only needs to happen once to the rootCmd.
-// It handles any errors by exiting with a non-zero status.
+// Execute runs the root command and exits with status 1 if it fails.
+// It prints the error to stderr, followed by the usage text when the operands or the --time argument are invalid.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, "Error:", err)
-
-		if err.Error() == "missing operands" || err.Error() == "invalid time argument" {
-			if usageErr := rootCmd.Usage(); usageErr != nil {
-				fmt.Fprintln(os.Stderr, "Error displaying usage:", usageErr)
-			}
-		}
-
-		ExitFunc(1)
+	err := rootCmd.Execute()
+	if err == nil {
+		return
 	}
+
+	// Each file that failed already has its own message on stderr.
+	if !errors.Is(err, touchErrors.ErrProcessingFiles) {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+	}
+
+	if errors.Is(err, touchErrors.ErrMissingOperands) ||
+		errors.Is(err, touchErrors.ErrInvalidTimeArg) {
+		if usageErr := rootCmd.Usage(); usageErr != nil {
+			fmt.Fprintln(os.Stderr, "Error displaying usage:", usageErr)
+		}
+	}
+
+	ExitFunc(1)
 }
 
 // SetVersionInfo sets the version information for the root command.
