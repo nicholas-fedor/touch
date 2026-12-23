@@ -205,6 +205,7 @@ linters:
           - errorlint
           - exhaustive
           - forcetypeassert
+          - goconst
           - gocyclo
           - godox
           - gosec
