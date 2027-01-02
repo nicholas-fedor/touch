@@ -42,7 +42,7 @@ var rootCmd = &cobra.Command{
 	Long: `touch changes the access and/or modification times of the specified files.
 If a file does not exist, it is created empty unless -c or --no-create is specified.
 By default, the current time is used unless a specific time is provided via -d, -r, or -t.
-Supported date formats for -d include RFC3339, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM, YYYY-MM-DD, HH:MM:SS, HH:MM.
+Supported date formats for -d include RFC3339, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DD, HH:MM:SS, HH:MM.
 
 Examples:
   touch file.txt                  # Create or update file.txt with current time

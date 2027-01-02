@@ -198,6 +198,12 @@ func TestParseDate(t *testing.T) {
 			wantErr: false,
 		},
 		{
+			name:    "YYYY-MM-DD HH:MM",
+			args:    args{dateStr: "2025-07-13 14:30"},
+			want:    time.Date(2025, 7, 13, 14, 30, 0, 0, time.Local),
+			wantErr: false,
+		},
+		{
 			name:    "YYYY-MM-DD",
 			args:    args{dateStr: "2025-07-13"},
 			want:    time.Date(2025, 7, 13, 0, 0, 0, 0, time.Local),
