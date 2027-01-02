@@ -116,6 +116,48 @@ func TestParsePosixTime(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "invalid day for 31-day month",
+			args:    args{timestampStr: "202707321430"},
+			want:    Time{},
+			wantErr: true,
+		},
+		{
+			name:    "invalid day for 30-day month",
+			args:    args{timestampStr: "202704311430"},
+			want:    Time{},
+			wantErr: true,
+		},
+		{
+			name:    "invalid day for February",
+			args:    args{timestampStr: "202702311430"},
+			want:    Time{},
+			wantErr: true,
+		},
+		{
+			name:    "leap day in non-leap year",
+			args:    args{timestampStr: "202702291430"},
+			want:    Time{},
+			wantErr: true,
+		},
+		{
+			name:    "leap day in leap year",
+			args:    args{timestampStr: "202802291430"},
+			want:    time.Date(2028, 2, 29, 14, 30, 0, 0, time.Local),
+			wantErr: false,
+		},
+		{
+			name:    "last day of December",
+			args:    args{timestampStr: "202712311430"},
+			want:    time.Date(2027, 12, 31, 14, 30, 0, 0, time.Local),
+			wantErr: false,
+		},
+		{
+			name:    "seconds above leap second",
+			args:    args{timestampStr: "202707131430.61"},
+			want:    Time{},
+			wantErr: true,
+		},
+		{
 			name:    "invalid hour high",
 			args:    args{timestampStr: "202507132430"},
 			want:    Time{},

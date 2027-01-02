@@ -40,13 +40,12 @@ const (
 	minMonth           = 1
 	maxMonth           = 12
 	minDay             = 1
-	maxDay             = 31
 	minHour            = 0
 	maxHour            = 23
 	minuteMin          = 0
 	minuteMax          = 59
 	minSecond          = 0
-	maxSecond          = 61 // Allow for leap seconds.
+	maxSecond          = 60 // Allow for a leap second.
 )
 
 // Time is an alias for time.Time, used for clarity in function signatures.
@@ -141,7 +140,10 @@ func ParsePosixTime(timestampStr string) (Time, error) {
 		return Time{}, fmt.Errorf("atoi minute: %w", err)
 	}
 
-	if month < minMonth || month > maxMonth || day < minDay || day > maxDay || hour < minHour ||
+	// Day 0 of the next month is the last day of this month.
+	lastDay := time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+
+	if month < minMonth || month > maxMonth || day < minDay || day > lastDay || hour < minHour ||
 		hour > maxHour ||
 		minuteValue < minuteMin ||
 		minuteValue > minuteMax {
