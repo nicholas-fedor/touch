@@ -152,7 +152,7 @@ func ParsePosixTime(timestampStr string) (Time, error) {
 }
 
 // ParseDate parses a date string using predefined formats.
-// Supports RFC3339, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM, YYYY-MM-DD, HH:MM:SS, HH:MM.
+// Supports RFC3339, YYYY-MM-DDTHH:MM:SS, YYYY-MM-DD HH:MM:SS, YYYY-MM-DDTHH:MM, YYYY-MM-DD HH:MM, YYYY-MM-DD, HH:MM:SS, HH:MM.
 // Assumes local timezone; returns a time.Time or an error if the format is unsupported.
 func ParseDate(dateStr string) (Time, error) {
 	formats := []string{
@@ -160,6 +160,7 @@ func ParseDate(dateStr string) (Time, error) {
 		"2006-01-02T15:04:05",
 		"2006-01-02 15:04:05",
 		"2006-01-02T15:04",
+		"2006-01-02 15:04",
 		"2006-01-02",
 		"15:04:05",
 		"15:04",
