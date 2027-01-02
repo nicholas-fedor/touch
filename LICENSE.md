@@ -628,7 +628,7 @@ the exclusion of warranty; and each file should have at least the
 "copyright" line and a pointer to where the full notice is found.
 
         touch - A CLI tool for creating files and changing their modification and access times.
-        Copyright (C) 2025 Nicholas Fedor
+        Copyright (C) 2027 Nicholas Fedor
 
         This program is free software: you can redistribute it and/or modify
         it under the terms of the GNU Affero General Public License as
